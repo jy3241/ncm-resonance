@@ -1,6 +1,7 @@
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const runner = fileURLToPath(new URL('./ncm-codex-auth-runner.mjs', import.meta.url));
@@ -16,8 +17,9 @@ if (!process.argv[1] || resolve(process.argv[1]) !== runner) {
     const opts = (Array.isArray(args) ? options : args ?? options) ?? {};
     const env = opts.env ?? process.env;
     const configured = ['NCM_AUTH_VAULT_REST_URL', 'NCM_AUTH_VAULT_ANON_KEY',
-      'NCM_AUTH_VAULT_TOKEN', 'CODEX_HOME'].every(name => env[name]);
+      'NCM_AUTH_VAULT_TOKEN'].every(name => env[name]);
     if (!configured) return Reflect.apply(originalSpawn, this, supplied);
+    const home = env.CODEX_HOME || join(env.HOME || homedir(), '.codex');
 
     // Keep the worker's pipes, cwd, env, cancellation and process options on
     // the outer child. Shell/argv0 apply to the real command inside the runner.
@@ -26,7 +28,8 @@ if (!process.argv[1] || resolve(process.argv[1]) !== runner) {
       windowsHide: opts.windowsHide });
     return originalSpawn(process.execPath,
       [runner, innerOptions, command, ...(Array.isArray(args) ? args : [])],
-      { ...opts, shell: false, argv0: undefined, windowsVerbatimArguments: false });
+      { ...opts, env: { ...env, CODEX_HOME: home },
+        shell: false, argv0: undefined, windowsVerbatimArguments: false });
   };
   syncBuiltinESMExports();
 }

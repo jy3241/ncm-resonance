@@ -1,17 +1,19 @@
 import { spawn } from 'node:child_process';
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 // REST contract: ncm_codex_auth_vault(id text primary key, payload jsonb).
 // RLS must authorize x-ncm-auth-vault-token, scoped to this fixed row.
 const id = 'ncm-render-worker';
 const { NCM_AUTH_VAULT_REST_URL: rest, NCM_AUTH_VAULT_ANON_KEY: anon,
-  NCM_AUTH_VAULT_TOKEN: token, CODEX_HOME: home } = process.env;
-const configured = Boolean(rest && anon && token && home);
+  NCM_AUTH_VAULT_TOKEN: token } = process.env;
+const home = process.env.CODEX_HOME || join(process.env.HOME || homedir(), '.codex');
+const configured = Boolean(rest && anon && token);
 const key = configured ? createHash('sha256')
   .update('ncm-codex-auth-vault-v1\0').update(token).digest() : null;
-const authPath = home ? join(home, 'auth.json') : null;
+const authPath = join(home, 'auth.json');
 const warn = phase => console.error(`[ncm-auth-vault] ${phase} failed; keeping local auth`);
 
 function validateAuth(text) {
@@ -105,7 +107,9 @@ if (pendingSignal) {
   finish(null, pendingSignal);
 } else {
   try {
-    child = spawn(command, args, { ...options, stdio: 'inherit' });
+    child = spawn(command, args, {
+      ...options, stdio: 'inherit', env: { ...process.env, CODEX_HOME: home },
+    });
     const result = await new Promise(resolve => {
       child.once('error', () => resolve({ code: 127, signal: null, failed: true }));
       child.once('close', (code, signal) => resolve({ code, signal }));
